@@ -232,6 +232,115 @@ action:
         {% endfor %}
 ```
 
+### Option 4: iOS Live Activity (Lock Screen progress)
+
+Show the trip as a Live Activity on the Lock Screen and in the Dynamic Island:
+it starts when you enter the store zone, the progress bar advances as you check
+items off, and it ends when you leave. Requires Home Assistant Core 2026.7+
+and iOS 17.2+.
+
+```yaml
+alias: "Kroger Route: Live Activity Manager"
+mode: restart
+trigger:
+  - trigger: zone
+    entity_id: person.you
+    zone: zone.grocery_store
+    event: enter
+    id: start
+  - trigger: state
+    entity_id: sensor.kroger_route_01400123
+    id: update
+  - trigger: zone
+    entity_id: person.you
+    zone: zone.grocery_store
+    event: leave
+    id: stop
+condition:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: start
+      - condition: trigger
+        id: stop
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: update
+          - condition: state
+            entity_id: person.you
+            state: "Grocery Store"
+action:
+  - choose:
+      - conditions:
+          - condition: or
+            conditions:
+              - condition: trigger
+                id: start
+              - condition: and
+                conditions:
+                  - condition: trigger
+                    id: update
+                  - condition: state
+                    entity_id: person.you
+                    state: "Grocery Store"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: update
+                sequence:
+                  - delay: "00:00:02"
+          - action: notify.mobile_app_your_iphone
+            data:
+              title: "Kroger Route Planner"
+              message: >-
+                {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                {% if pending | length > 0 %}{{ pending[0].aisle }} - {{ pending[0].name }}{% else %}All items checked off!{% endif %}
+              data:
+                tag: "kroger_trip"
+                live_update: true
+                progress: >-
+                  {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                  {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                  {{ items | length - pending | length }}
+                progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                push:
+                  sound: none
+                  interruption-level: passive
+      - conditions:
+          - condition: trigger
+            id: stop
+        sequence:
+          - action: notify.mobile_app_your_iphone
+            data:
+              message: "clear_notification"
+              data:
+                tag: "kroger_trip"
+```
+
+**How it works:** the `tag` identifies the activity — every update with the same
+tag replaces it in place. `progress` is the count of completed items and
+`progress_max` the total, so the bar fills as you shop. The 2-second delay on
+sensor updates debounces rapid check-offs, and `mode: restart` means a new
+change cancels a pending update. Updates only fire while you are inside the
+store zone — the `state: "Grocery Store"` condition must match your zone's
+friendly name. Duplicate the notify branch for a second shopper if needed.
+
+**Keep updates quiet without breaking them:** do NOT use `silent: true` on the
+update notifications. Quiet updates are sent at APNs priority 5, and iOS delays
+or batches them — in practice the activity stalls at 0% for the whole trip even
+though the sensor is updating. Instead send `push: {sound: none,
+interruption-level: passive}`: no banner (the Live Activity replaces it), no
+sound, no screen wake, but full delivery priority so updates land promptly.
+
+**Remote access matters:** the Live Activity needs a token handshake between the
+Companion app and Home Assistant. If your phone cannot reach Home Assistant
+while you are away from home (for example, a VPN tunnel that dropped), updates
+will not be received even though the automation fires.
+
+
 ## iOS Integration: Siri, Reminders Sync & OCR Scanner
 
 You can populate your Home Assistant shopping list completely hands-free using Apple Reminders and Siri, or digitize handwritten lists in seconds using an OCR Shortcut.

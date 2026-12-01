@@ -212,7 +212,14 @@ cards:
       perform_action: kroger_route.refresh_route
 ```
 
-### Option 3: Geofenced Mobile Push Notification Automation
+## Live Activity
+
+Get the route on your phone as you shop, without opening Home Assistant. Two
+automations: a simple notification when you arrive at the store, and a Live
+Activity that tracks your progress on the Lock Screen and in the Dynamic Island
+as you check items off.
+
+### Push Notification on Arrival
 
 ```yaml
 alias: "Kroger Route: Push Notification on Arrival"
@@ -232,7 +239,8 @@ action:
         {% endfor %}
 ```
 
-### Option 4: iOS Live Activity (Lock Screen progress)
+
+### Live Activity Manager
 
 Show the trip as a Live Activity on the Lock Screen and in the Dynamic Island:
 it starts when you enter the store zone, the progress bar advances as you check

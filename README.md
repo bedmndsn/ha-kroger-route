@@ -214,31 +214,7 @@ cards:
 
 ## Live Activity
 
-Get the route on your phone as you shop, without opening Home Assistant. Two
-automations: a simple notification when you arrive at the store, and a Live
-Activity that tracks your progress on the Lock Screen and in the Dynamic Island
-as you check items off.
-
-### Push Notification on Arrival
-
-```yaml
-alias: "Kroger Route: Push Notification on Arrival"
-trigger:
-  - platform: zone
-    entity_id: device_tracker.your_iphone
-    zone: zone.grocery_store
-    event: enter
-action:
-  - action: notify.mobile_app_your_iphone
-    data:
-      title: "🛒 Kroger Route Planner"
-      message: >-
-        {% set items = state_attr('sensor.kroger_route_01400123', 'items') %}
-        {% for item in items %}
-        • {{ item.aisle }}: {{ item.name }}
-        {% endfor %}
-```
-
+Get the route on your phone as you shop, without opening Home Assistant.
 
 ### Live Activity Manager
 

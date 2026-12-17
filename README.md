@@ -226,7 +226,7 @@ and iOS 17.2+.
 ```yaml
 alias: "Kroger Route: Live Activity Manager"
 mode: restart
-trigger:
+triggers:
   - trigger: zone
     entity_id: person.you
     zone: zone.grocery_store
@@ -240,7 +240,7 @@ trigger:
     zone: zone.grocery_store
     event: leave
     id: stop
-condition:
+conditions:
   - condition: or
     conditions:
       - condition: trigger
@@ -254,27 +254,18 @@ condition:
           - condition: state
             entity_id: person.you
             state: "Grocery Store"
-action:
+actions:
   - choose:
       - conditions:
-          - condition: or
-            conditions:
-              - condition: trigger
-                id: start
-              - condition: and
-                conditions:
-                  - condition: trigger
-                    id: update
-                  - condition: state
-                    entity_id: person.you
-                    state: "Grocery Store"
+          - condition: trigger
+            id: update
         sequence:
-          - choose:
-              - conditions:
-                  - condition: trigger
-                    id: update
-                sequence:
-                  - delay: "00:00:02"
+          - delay: "00:00:12"
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: start
+        sequence:
           - action: notify.mobile_app_your_iphone
             data:
               title: "Kroger Route Planner"
@@ -295,6 +286,32 @@ action:
                   interruption-level: passive
       - conditions:
           - condition: trigger
+            id: update
+          - condition: state
+            entity_id: person.you
+            state: "Grocery Store"
+        sequence:
+          - action: notify.mobile_app_your_iphone
+            data:
+              title: "Kroger Route Planner"
+              message: >-
+                {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                {% if pending | length > 0 %}{{ pending[0].aisle }} - {{ pending[0].name }}{% else %}All items checked off!{% endif %}
+              data:
+                tag: "kroger_trip"
+                live_update: true
+                progress: >-
+                  {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                  {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                  {{ items | length - pending | length }}
+                progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                silent: true
+                push:
+                  sound: none
+                  interruption-level: passive
+      - conditions:
+          - condition: trigger
             id: stop
         sequence:
           - action: notify.mobile_app_your_iphone
@@ -304,20 +321,16 @@ action:
                 tag: "kroger_trip"
 ```
 
-**How it works:** the `tag` identifies the activity — every update with the same
-tag replaces it in place. `progress` is the count of completed items and
-`progress_max` the total, so the bar fills as you shop. The 2-second delay on
-sensor updates debounces rapid check-offs, and `mode: restart` means a new
-change cancels a pending update. Updates only fire while you are inside the
-store zone — the `state: "Grocery Store"` condition must match your zone's
-friendly name. Duplicate the notify branch for a second shopper if needed.
+**How it works:**
+- **Activity tracking (`tag`):** The `tag: "kroger_trip"` identifies the Live Activity — every update with the same tag replaces it in place on your Lock Screen and Dynamic Island. `progress` is the count of completed items and `progress_max` the total list size, advancing the progress bar as you shop.
+- **Immediate Start & Stop:** When entering the store (`start`), the activity is created immediately at high priority (APNs priority 10, omitting `silent: true`), ensuring the Live Activity appears on your Lock Screen the moment you enter. When leaving the store (`stop`), `clear_notification` dismisses the activity immediately. Both bypass the coalescing delay.
+- **Coalesced Updates (`mode: restart` + 12s delay):** When checking off items, the sensor updates trigger the automation with `id: update`. A 12-second delay buffers rapid check-offs. Because the automation runs in `mode: restart`, each successive check-off cancels any in-flight wait and resets the 12-second timer. Once you pause check-offs for 12 seconds, a single push update is dispatched carrying the latest sensor state.
+- **In-Store Geofencing:** Update notifications only fire while you are inside the store zone — the `state: "Grocery Store"` condition must match your zone's friendly name. Duplicate the notify branch for a second shopper if needed.
 
-**Keep updates quiet without breaking them:** do NOT use `silent: true` on the
-update notifications. Quiet updates are sent at APNs priority 5, and iOS delays
-or batches them — in practice the activity stalls at 0% for the whole trip even
-though the sensor is updating. Instead send `push: {sound: none,
-interruption-level: passive}`: no banner (the Live Activity replaces it), no
-sound, no screen wake, but full delivery priority so updates land promptly.
+**Silent Updates & iOS Priority-5 Throttling Tradeoff:**
+- In iOS, Live Activity updates require `silent: true` in `data` (alongside `push: {sound: none, interruption-level: passive}`) to prevent audible chimes or vibrations on every item check-off.
+- **The APNs Tradeoff:** The Home Assistant iOS push relay sends `silent: true` updates at APNs priority 5 (background / power-saving priority) rather than priority 10 (immediate). Under iOS battery management or poor cellular coverage, Apple APNs may throttle, coalesce, or delay priority-5 background deliveries, which can occasionally cause the Lock Screen progress bar to lag behind real-time sensor updates.
+- The 12-second coalescing delay mitigates this by keeping push frequency low during shopping bursts so you stay well within APNs rate limits. Using `silent: true` is an intentional design choice: you get completely silent, non-disruptive shopping updates at the cost of occasional iOS background scheduling latency.
 
 **Remote access matters:** the Live Activity needs a token handshake between the
 Companion app and Home Assistant. If your phone cannot reach Home Assistant

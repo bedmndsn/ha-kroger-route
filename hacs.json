@@ -1,4 +1,6 @@
 {
   "name": "Kroger Route Planner",
-  "homeassistant": "2024.1.0"
+  "country": "US",
+  "homeassistant": "2024.1.0",
+  "render_readme": true
 }

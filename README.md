@@ -1,5 +1,7 @@
 # Kroger Route Planner
 
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bedmndsn&repository=ha-kroger-route&category=integration)
+
 A Home Assistant custom integration that syncs a `todo` shopping list with the
 Kroger Product API, sorts items into an optimal walking route through your
 store, and exposes the result as a sensor you can display on any dashboard.

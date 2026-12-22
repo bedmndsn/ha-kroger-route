@@ -231,7 +231,12 @@ triggers:
     entity_id: person.you
     zone: zone.grocery_store
     event: enter
-    id: start
+    id: start_you
+  - trigger: zone
+    entity_id: person.second_shopper
+    zone: zone.grocery_store
+    event: enter
+    id: start_second_shopper
   - trigger: state
     entity_id: sensor.kroger_route_01400123
     id: update
@@ -239,22 +244,41 @@ triggers:
     entity_id: person.you
     zone: zone.grocery_store
     event: leave
-    id: stop
+    id: stop_you
+  - trigger: zone
+    entity_id: person.second_shopper
+    zone: zone.grocery_store
+    event: leave
+    id: stop_second_shopper
 conditions:
   - condition: or
     conditions:
+      # A manual run (no trigger) starts the activity for person.you only.
+      - condition: template
+        value_template: "{{ trigger is not defined or trigger.id is not defined or trigger.id is none }}"
       - condition: trigger
-        id: start
+        id: start_you
       - condition: trigger
-        id: stop
+        id: start_second_shopper
+      - condition: trigger
+        id: stop_you
+      - condition: trigger
+        id: stop_second_shopper
       - condition: and
         conditions:
           - condition: trigger
             id: update
-          - condition: state
-            entity_id: person.you
-            state: "Grocery Store"
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: person.you
+                state: "Grocery Store"
+              - condition: state
+                entity_id: person.second_shopper
+                state: "Grocery Store"
 actions:
+  # Coalesce rapid check-offs: only sensor updates wait, and mode: restart
+  # resets this timer on every new update. Start/stop skip the delay.
   - choose:
       - conditions:
           - condition: trigger
@@ -263,8 +287,12 @@ actions:
           - delay: "00:00:12"
   - choose:
       - conditions:
-          - condition: trigger
-            id: start
+          - condition: or
+            conditions:
+              - condition: template
+                value_template: "{{ trigger is not defined or trigger.id is not defined or trigger.id is none }}"
+              - condition: trigger
+                id: start_you
         sequence:
           - action: notify.mobile_app_your_iphone
             data:
@@ -281,9 +309,14 @@ actions:
                   {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
                   {{ items | length - pending | length }}
                 progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                # Replace with your route dashboard path, or remove url.
+                url: "/your-route-dashboard/0"
                 push:
                   sound: none
                   interruption-level: passive
+                notification_icon: "mdi:cart-check"
+                notification_icon_color: "#D32F2F"
+                color: "#D32F2F"
       - conditions:
           - condition: trigger
             id: update
@@ -306,15 +339,85 @@ actions:
                   {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
                   {{ items | length - pending | length }}
                 progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                url: "/your-route-dashboard/0"
                 silent: true
                 push:
                   sound: none
                   interruption-level: passive
+                notification_icon: "mdi:cart-check"
+                notification_icon_color: "#D32F2F"
+                color: "#D32F2F"
       - conditions:
           - condition: trigger
-            id: stop
+            id: stop_you
         sequence:
           - action: notify.mobile_app_your_iphone
+            data:
+              message: "clear_notification"
+              data:
+                tag: "kroger_trip"
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: start_second_shopper
+        sequence:
+          - action: notify.mobile_app_second_shopper_iphone
+            data:
+              title: "Kroger Route Planner"
+              message: >-
+                {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                {% if pending | length > 0 %}{{ pending[0].aisle }} - {{ pending[0].name }}{% else %}All items checked off!{% endif %}
+              data:
+                tag: "kroger_trip"
+                live_update: true
+                progress: >-
+                  {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                  {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                  {{ items | length - pending | length }}
+                progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                url: "/your-route-dashboard/0"
+                push:
+                  sound: none
+                  interruption-level: passive
+                notification_icon: "mdi:cart-check"
+                notification_icon_color: "#D32F2F"
+                color: "#D32F2F"
+      - conditions:
+          - condition: trigger
+            id: update
+          - condition: state
+            entity_id: person.second_shopper
+            state: "Grocery Store"
+        sequence:
+          - action: notify.mobile_app_second_shopper_iphone
+            data:
+              title: "Kroger Route Planner"
+              message: >-
+                {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                {% if pending | length > 0 %}{{ pending[0].aisle }} - {{ pending[0].name }}{% else %}All items checked off!{% endif %}
+              data:
+                tag: "kroger_trip"
+                live_update: true
+                progress: >-
+                  {% set items = state_attr('sensor.kroger_route_01400123', 'items') or [] %}
+                  {% set pending = items | selectattr('status', 'eq', 'needs_action') | list %}
+                  {{ items | length - pending | length }}
+                progress_max: "{{ (state_attr('sensor.kroger_route_01400123', 'items') or []) | length }}"
+                url: "/your-route-dashboard/0"
+                silent: true
+                push:
+                  sound: none
+                  interruption-level: passive
+                notification_icon: "mdi:cart-check"
+                notification_icon_color: "#D32F2F"
+                color: "#D32F2F"
+      - conditions:
+          - condition: trigger
+            id: stop_second_shopper
+        sequence:
+          - action: notify.mobile_app_second_shopper_iphone
             data:
               message: "clear_notification"
               data:
@@ -325,7 +428,9 @@ actions:
 - **Activity tracking (`tag`):** The `tag: "kroger_trip"` identifies the Live Activity — every update with the same tag replaces it in place on your Lock Screen and Dynamic Island. `progress` is the count of completed items and `progress_max` the total list size, advancing the progress bar as you shop.
 - **Immediate Start & Stop:** When entering the store (`start`), the activity is created immediately at high priority (APNs priority 10, omitting `silent: true`), ensuring the Live Activity appears on your Lock Screen the moment you enter. When leaving the store (`stop`), `clear_notification` dismisses the activity immediately. Both bypass the coalescing delay.
 - **Coalesced Updates (`mode: restart` + 12s delay):** When checking off items, the sensor updates trigger the automation with `id: update`. A 12-second delay buffers rapid check-offs. Because the automation runs in `mode: restart`, each successive check-off cancels any in-flight wait and resets the 12-second timer. Once you pause check-offs for 12 seconds, a single push update is dispatched carrying the latest sensor state.
-- **In-Store Geofencing:** Update notifications only fire while you are inside the store zone — the `state: "Grocery Store"` condition must match your zone's friendly name. Duplicate the notify branch for a second shopper if needed.
+- **In-Store Geofencing:** Update notifications only fire for a shopper who is inside the store zone — the `state: "Grocery Store"` condition must match your zone's friendly name. The example is wired for two shoppers: each has their own enter/leave triggers and notify branch, and an update is sent only to shoppers currently in the zone. For a single shopper, remove the second shopper's triggers, conditions, and final `choose` block.
+- **Manual start:** Running the automation manually (no trigger) starts the activity for `person.you` only, which is handy for testing the start payload without entering the zone. It does not start the second shopper's activity.
+- **Tap target and styling:** `url` opens your route dashboard when the activity is tapped — replace `/your-route-dashboard/0` with your dashboard path or remove it. `notification_icon`, `notification_icon_color`, and `color` set the cart icon and accent color; change the color to suit your store banner.
 
 **Silent Updates & iOS Priority-5 Throttling Tradeoff:**
 - In iOS, Live Activity updates require `silent: true` in `data` (alongside `push: {sound: none, interruption-level: passive}`) to prevent audible chimes or vibrations on every item check-off.

@@ -25,12 +25,20 @@ supports product search.
 
 ## Installation (HACS)
 
-1. In HACS, choose **Custom repositories**, add this repository URL, and
-   select category **Integration**.
-2. Install **Kroger Route Planner** from HACS and restart Home
+Kroger Route Planner is not in the HACS default catalog yet, so until it is
+approved there, install it as a HACS custom repository using this repository
+URL:
+
+`https://github.com/bedmndsn/ha-kroger-route`
+
+1. In Home Assistant, open **HACS**, open the menu in the top-right corner,
+   and choose **Custom repositories**.
+2. Paste `https://github.com/bedmndsn/ha-kroger-route` as the repository URL,
+   select category **Integration**, and choose **Add**.
+3. Search HACS for **Kroger Route Planner**, download it, and restart Home
    Assistant.
-3. Go to **Settings > Devices & Services > Add Integration** and search for
-   \"Kroger Route Planner\".
+4. Go to **Settings > Devices & Services > Add Integration** and search for
+   "Kroger Route Planner".
 
 ## Setup
 
